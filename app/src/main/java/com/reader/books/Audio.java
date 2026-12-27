@@ -2,7 +2,7 @@ package com.reader.books;
 import android.app.*;import android.content.*;import android.media.*;import android.media.session.*;import android.os.*;import android.speech.tts.*;
 
 public class Audio extends Service{
- static Audio self;static TextToSpeech tts;static Book book;static String id,title,line="";static int page,n,token;static float pos,rate=1;static boolean playing,ready;static Runnable ui;
+ static Audio self;static android.media.MediaPlayer mp;static int take=1;static TextToSpeech tts;static Book book;static String id,title,line="";static int page,n,token;static float pos,rate=1;static boolean playing,ready;static Runnable ui;
  static String[]parts={};static final Handler h=new Handler(Looper.getMainLooper());
  static final Runnable stopper=()->pause();
  MediaSession session;AudioFocusRequest focus;
@@ -13,14 +13,24 @@ public class Audio extends Service{
   String t=book.pageText(p).replaceAll("-\\n","").replaceAll("\\s+"," ").trim();parts=t.isEmpty()?new String[0]:t.split("(?<=[.!?\u0964]) ");
   if(self!=null)self.getSharedPreferences("r",0).edit().putFloat("pos"+id,pos).apply();
   if(playing)speak();else update();}
- static void speak(){if(!playing||!ready)return;
+ static void stopAi(){if(mp!=null){mp.release();mp=null;}}
+ static void speak(){if(!playing||!ready)return;stopAi();
   if(n>=parts.length){if(page+1<book.count())seek(page+1);else pause();return;}
-  line=parts[n];tts.setSpeechRate(rate);tts.speak(line.substring(0,Math.min(line.length(),3900)),0,null,""+(++token));update();}
+  line=parts[n];take=1;var p=self.getSharedPreferences("r",0);String key=p.getString("key","");
+  if(key.isEmpty()){tts.setSpeechRate(rate);tts.speak(line.substring(0,Math.min(line.length(),3900)),0,null,""+(++token));}
+  else{while(n+take<parts.length&&line.length()<500)line+=" "+parts[n+take++];tts.stop();ai(key,p.getString("voice",""),line,++token);}update();}
+ static void ai(String key,String voice,String text,int t){java.io.File f=new java.io.File(self.getCacheDir(),"ai"+t+".mp3");
+  new Thread(()->{try{var c=(java.net.HttpURLConnection)new java.net.URL("https://api.elevenlabs.io/v1/text-to-speech/"+voice+"?output_format=mp3_44100_128").openConnection();
+    c.setDoOutput(true);c.setRequestProperty("xi-api-key",key);c.setRequestProperty("Content-Type","application/json");
+    c.getOutputStream().write(new org.json.JSONObject().put("text",text).put("model_id","eleven_v3").toString().getBytes("UTF-8"));
+    try(var in=c.getInputStream()){java.nio.file.Files.copy(in,f.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+    h.post(()->{if(t!=token||!playing||self==null)return;try{stopAi();mp=new android.media.MediaPlayer();mp.setDataSource(f.getPath());mp.prepare();f.delete();mp.setOnCompletionListener(m->{n+=take;speak();});mp.start();mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(rate));}catch(Exception e){pause();}});
+   }catch(Exception e){h.post(()->{if(t!=token||self==null)return;android.widget.Toast.makeText(self,"AI voice failed. Check key, credits and internet.",1).show();pause();});}}).start();}
  static void step(int d){if(book==null)return;n=Math.max(0,n+d);if(playing)speak();}
  static void speed(float r){rate=r;speak();}
  static void voice(Voice v){tts.setVoice(v);speak();}
  static void sleep(int min){h.removeCallbacks(stopper);if(min>0)h.postDelayed(stopper,min*60000L);}
- static void pause(){playing=false;if(tts!=null)tts.stop();update();}
+ static void pause(){playing=false;stopAi();if(tts!=null)tts.stop();update();}
  static void update(){if(self!=null)self.show();if(ui!=null)ui.run();}
  @Override public void onCreate(){self=this;
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("a","Audiobook",2));

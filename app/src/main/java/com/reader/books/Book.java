@@ -5,11 +5,13 @@ import java.io.*;import java.util.*;import java.util.regex.*;import java.util.zi
 class Book{
  com.tom_roush.pdfbox.pdmodel.PDDocument doc;
  ArrayList<Integer>offs=new ArrayList<>();ArrayList<String>tocN=new ArrayList<>();ArrayList<Float>tocP=new ArrayList<>();
- String raw(int i)throws IOException{var t=new com.tom_roush.pdfbox.text.PDFTextStripper();t.setStartPage(i+1);t.setEndPage(i+1);return t.getText(doc);}
- synchronized String pageText(int i){try{if(pdf!=null)return doc==null?"":raw(i);
+ File src;android.content.Context cx;
+ synchronized void ensure()throws IOException{if(doc!=null||src==null)return;com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(cx);doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(src,com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly());}
+ String raw(int i)throws IOException{ensure();var t=new com.tom_roush.pdfbox.text.PDFTextStripper();t.setStartPage(i+1);t.setEndPage(i+1);return t.getText(doc);}
+ synchronized String pageText(int i){try{if(pdf!=null)return raw(i);
   int a=lay.getLineStart(starts.get(i)),b=i+1<count()?lay.getLineStart(starts.get(i+1)):text.length();return text.subSequence(a,b).toString();}catch(Exception e){return"";}}
  void add(String n,int i){tocN.add(n);tocP.add(offs.isEmpty()?i/(float)doc.getNumberOfPages():offs.get(i)/(float)Math.max(1,text.length()));}
- synchronized void toc()throws IOException{if(!tocN.isEmpty())return;
+ synchronized void toc()throws IOException{if(!tocN.isEmpty())return;ensure();
   if(doc==null){for(int o:chapters){tocN.add(text.subSequence(o,Math.min(o+80,text.length())).toString().trim().split("\n")[0]);tocP.add(o/(float)text.length());}return;}
   var o=doc.getDocumentCatalog().getDocumentOutline();if(o!=null)walk(o,"");
   if(tocN.isEmpty())printed();}
@@ -28,7 +30,7 @@ class Book{
   byte[]m=new byte[4];try(FileInputStream in=new FileInputStream(f)){in.read(m);}
   String magic=new String(m);
   if(magic.startsWith("%PDF")){pdf=new PdfRenderer(ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY));
-   try{com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(cx);doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(f,com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly());}catch(Exception e){}
+   src=f;this.cx=cx;
    if(reflow&&doc!=null){for(int i=0;i<pdf.getPageCount();i++){offs.add(text.length());text.append(raw(i)).append("\n");}
     if(text.toString().trim().length()>0){pdf.close();pdf=null;}else offs.clear();}
   }else if(magic.startsWith("PK"))epub(f);

@@ -5,16 +5,18 @@ class PageView extends View{
  interface Host{Bitmap render(int i);int count();void changed(int i);void menu();}
  Host host;int page,mode,warm,paper=-1;
  LruCache<Integer,Bitmap>cache=new LruCache<>(3);
- Bitmap top,under;boolean fwd,drag,busy,pinched;float tx,ty,cy,dx0,dy0,zoom=1,px,py,lx,ly;
+ float sy;Bitmap top,under;boolean fwd,drag,busy,pinched;float tx,ty,cy,dx0,dy0,zoom=1,px,py,lx,ly;
  final Paint paint=new Paint(3);final ScaleGestureDetector pinch;
  PageView(Context c,Host h){super(c);host=h;
   pinch=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){public boolean onScale(ScaleGestureDetector d){zoom=Math.max(1,Math.min(4,zoom*d.getScaleFactor()));pan(0,0);return true;}});}
  void pan(float x,float y){px=Math.max(getWidth()*(1-zoom),Math.min(0,px+x));py=Math.max(getHeight()*(1-zoom),Math.min(0,py+y));invalidate();}
  Bitmap get(int i){Bitmap b=cache.get(i);if(b==null){b=host.render(i);cache.put(i,b);}return b;}
- void go(int i){if(host==null||host.count()==0)return;page=Math.max(0,Math.min(host.count()-1,i));zoom=1;px=py=0;top=under=null;invalidate();host.changed(page);}
+ int max(){return get(page).getHeight()-getHeight();}
+ Bitmap win(int i,float off){Bitmap b=get(i);return b.getHeight()==getHeight()?b:Bitmap.createBitmap(b,0,(int)off,b.getWidth(),getHeight());}
+ void go(int i){sy=0;if(host==null||host.count()==0)return;page=Math.max(0,Math.min(host.count()-1,i));zoom=1;px=py=0;top=under=null;invalidate();host.changed(page);}
  void reset(int i){cache.evictAll();go(i);}
- boolean begin(boolean f,float y){int t=page+(f?1:-1);if(t<0||t>=host.count())return false;
-  fwd=f;zoom=1;px=py=0;top=get(f?page:t);under=get(f?t:page);
+ boolean begin(boolean f,float y){int t=page+(f?1:-1);if(t<0||t>=host.count()||(f?sy<max():sy>0))return false;
+  fwd=f;zoom=1;px=py=0;top=f?win(page,sy):win(t,0);under=f?win(t,0):win(page,0);
   cy=y<getHeight()/2f?0:getHeight();tx=f?getWidth():-getWidth();ty=cy;return true;}
  void move(float x,float y){float w=getWidth();x=Math.min(w-1,fwd?x:2*x-w);
   boolean mid=dy0>getHeight()/3f&&dy0<getHeight()*2/3f;y=mid?cy:y;
@@ -24,22 +26,23 @@ class PageView extends View{
   float sx=tx,sy=ty,ex=(fwd==commit)?-getWidth():getWidth();busy=true;
   ValueAnimator a=ValueAnimator.ofFloat(0,1);a.setDuration(mode==2?0:420);
   a.addUpdateListener(v->{float f=(float)v.getAnimatedValue();tx=sx+(ex-sx)*f;ty=(float)(sy+(cy-sy)*f-(mode==0?Math.sin(f*Math.PI)*getHeight()*.04*(cy>0?1:-1):0));invalidate();});
-  a.addListener(new AnimatorListenerAdapter(){public void onAnimationEnd(Animator x){busy=false;top=under=null;if(commit){page=target;host.changed(page);}invalidate();}});a.start();}
- void turn(boolean f){if(!busy&&begin(f,getHeight())){dy0=getHeight();finish(true);}}
+  a.addListener(new AnimatorListenerAdapter(){public void onAnimationEnd(Animator x){busy=false;top=under=null;if(commit){page=target;sy=0;host.changed(page);}invalidate();}});a.start();}
+ void turn(boolean f){if(!busy&&(f?sy<max():sy>0)){sy=Math.max(0,Math.min(max(),sy+(f?.85f:-.85f)*getHeight()));invalidate();return;}if(!busy&&begin(f,getHeight())){dy0=getHeight();finish(true);}}
  @Override public boolean onTouchEvent(MotionEvent e){if(busy||host==null||host.count()==0)return true;
   pinch.onTouchEvent(e);float x=e.getX(),y=e.getY(),w=getWidth();int a=e.getActionMasked();
   if(a==0){dx0=lx=x;dy0=ly=y;pinched=drag=false;}
   if(e.getPointerCount()>1){pinched=true;if(drag){drag=false;finish(false);}}
   if(pinched)return true;
   boolean moved=Math.hypot(x-dx0,y-dy0)>24;
-  if(a==2){if(zoom>1)pan(x-lx,y-ly);else{if(!drag&&Math.abs(x-dx0)>24)drag=begin(x<dx0,dy0);if(drag)move(x,y);}lx=x;ly=y;}
+  if(a==2){if(zoom>1)pan(x-lx,y-ly);else if(!drag&&max()>0&&Math.abs(y-dy0)>Math.abs(x-dx0)){sy=Math.max(0,Math.min(max(),sy+ly-y));invalidate();}else{if(!drag&&Math.abs(x-dx0)>24)drag=begin(x<dx0,dy0);if(drag)move(x,y);}lx=x;ly=y;}
   if(a==1){if(drag)finish(fwd?x<dx0-w*.15f:x>dx0+w*.15f);
+   else if(Math.abs(x-dx0)>w*.15f&&Math.abs(x-dx0)>Math.abs(y-dy0))turn(x<dx0);
    else if(!moved){if(zoom>1||(x>w*.3f&&x<w*.7f))host.menu();else turn(x>w/2);}drag=false;}
   if(a==3&&drag){drag=false;finish(false);}
   return true;}
  void shade(Canvas c,float mx,float my,float nx,float ny,float s,int color){paint.setShader(new LinearGradient(mx,my,mx+nx*s,my+ny*s,color,0,Shader.TileMode.CLAMP));c.drawRect(-getWidth()*3,-getHeight()*3,getWidth()*4,getHeight()*4,paint);paint.setShader(null);}
  @Override protected void onDraw(Canvas c){if(host==null||host.count()==0)return;float w=getWidth(),h=getHeight();
-  if(top==null){c.save();c.translate(px,py);c.scale(zoom,zoom);c.drawBitmap(get(page),0,0,paint);c.restore();
+  if(top==null){c.save();c.translate(px,py);c.scale(zoom,zoom);c.drawBitmap(get(page),0,-sy,paint);c.restore();
    post(()->{if(!busy&&page+1<host.count())get(page+1);});}
   else{c.drawBitmap(under,0,0,paint);
    float vx=w-tx,vy=cy-ty,d=(float)Math.hypot(vx,vy);
