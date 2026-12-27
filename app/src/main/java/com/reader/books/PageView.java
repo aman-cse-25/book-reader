@@ -26,7 +26,7 @@ class PageView extends View{
   float sx=tx,sy=ty,ex=(fwd==commit)?-getWidth():getWidth();busy=true;
   ValueAnimator a=ValueAnimator.ofFloat(0,1);a.setDuration(mode==2?0:420);
   a.addUpdateListener(v->{float f=(float)v.getAnimatedValue();tx=sx+(ex-sx)*f;ty=(float)(sy+(cy-sy)*f-(mode==0?Math.sin(f*Math.PI)*getHeight()*.04*(cy>0?1:-1):0));invalidate();});
-  a.addListener(new AnimatorListenerAdapter(){public void onAnimationEnd(Animator x){busy=false;top=under=null;if(commit){page=target;sy=0;host.changed(page);}invalidate();}});a.start();}
+  a.addListener(new AnimatorListenerAdapter(){public void onAnimationEnd(Animator x){busy=false;top=under=null;if(commit){page=target;PageView.this.sy=0;host.changed(page);}invalidate();}});a.start();}
  void turn(boolean f){if(!busy&&(f?sy<max():sy>0)){sy=Math.max(0,Math.min(max(),sy+(f?.85f:-.85f)*getHeight()));invalidate();return;}if(!busy&&begin(f,getHeight())){dy0=getHeight();finish(true);}}
  @Override public boolean onTouchEvent(MotionEvent e){if(busy||host==null||host.count()==0)return true;
   pinch.onTouchEvent(e);float x=e.getX(),y=e.getY(),w=getWidth();int a=e.getActionMasked();
